@@ -28,7 +28,13 @@ args = parser.parse_args()
 base = os.environ.get('ADMIN_URL', 'http://127.0.0.1:8888').rstrip('/')
 mesh = os.environ.get('MESH', 'generic-go')
 service = 'example.GoEchoService'
-opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+
+def build_opener(url, *handlers):
+    if urllib.parse.urlsplit(url).hostname in ('127.0.0.1', 'localhost', '::1'):
+        return urllib.request.build_opener(urllib.request.ProxyHandler({}), *handlers)
+    return urllib.request.build_opener(*handlers)
+
+opener = build_opener(base, urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
 
 def request(path, body=None, query=None, form=False):
     if query is not None:
@@ -47,7 +53,7 @@ def success(response):
 
 def provider_count():
     obs_url = os.environ.get('GO_PROVIDER_OBSERVATION_URL', 'http://127.0.0.1:18090').rstrip('/')
-    with urllib.request.urlopen(obs_url + '/count', timeout=3) as response:
+    with build_opener(obs_url).open(obs_url + '/count', timeout=3) as response:
         if response.status != 200:
             raise RuntimeError('observation HTTP ' + str(response.status))
         data = json.load(response)
@@ -59,10 +65,13 @@ def provider_count():
 # Check that an actually unavailable HTTP service produces a nonzero exit.
 # Port zero cannot be a listening TCP service. No external component is stopped.
 if args.case == 'admin-unreachable':
+    probe_url = 'http://127.0.0.1:0/api/v1/auth/login'
     try:
-        with opener.open('http://127.0.0.1:0/api/v1/auth/login', timeout=2):
+        with build_opener(probe_url).open(probe_url, timeout=2):
             pass
-    except urllib.error.URLError:
+    except urllib.error.HTTPError as exc:
+        raise SystemExit(f'unavailable service returned HTTP {exc.code}')
+    except OSError:  # Includes URLError and socket.timeout.
         raise SystemExit(42)
     raise SystemExit('unavailable service unexpectedly reachable')
 
@@ -150,6 +159,6 @@ if os.environ.get('RUN_DUBBO_GO_E2E_TIMEOUT') == '1':
         raise SystemExit('timeout did not reach Provider; transport failure cannot pass as timeout')
     print('Authenticated discovery, signature details, RPC values and timeout passed')
 else:
-    print('Authenticated discovery, signature details and RPC values passed (timeout check skipped — tracked in #1654/#1655; set RUN_DUBBO_GO_E2E_TIMEOUT=1 to enable)')
+    print('Authenticated discovery, signature details and RPC values passed (timeout check skipped — fixed in #1654/#1655; set RUN_DUBBO_GO_E2E_TIMEOUT=1 to enable)')
 # TODO(#1631/#1647): overflow (including nested integer values), without rounded-value acceptance.
 # TODO(#1632): business exception classification, without weakening transport assertions.

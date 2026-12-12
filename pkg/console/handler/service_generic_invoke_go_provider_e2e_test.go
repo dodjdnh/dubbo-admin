@@ -214,7 +214,7 @@ func TestGenericInvokeGoProvider(t *testing.T) {
 			}
 			t.Run("timeout", func(t *testing.T) {
 				if os.Getenv("RUN_DUBBO_GO_E2E_TIMEOUT") != "1" {
-					t.Skip("per-request Dubbo timeout propagation is tracked in #1654/#1655; set RUN_DUBBO_GO_E2E_TIMEOUT=1 once fixed")
+					t.Skip("per-request Dubbo timeout propagation is fixed in #1654/#1655; set RUN_DUBBO_GO_E2E_TIMEOUT=1 to run the strict check")
 				}
 				started := time.Now()
 				beforeTimeout := count()

@@ -13,7 +13,7 @@ RUN_DUBBO_GO_E2E=1 go test -mod=readonly -p 1 -count=1 -v -run 'GenericInvoke.*G
 
 The first command skips Go E2E by default and starts no containers. Once enabled, unreachable Provider/observation endpoints fail the tests. Run packages sequentially (`-p 1`) because count assertions require an isolated Provider. Environment overrides: `GO_PROVIDER_DUBBO_ADDR=127.0.0.1:20880`, `GO_PROVIDER_TRIPLE_ADDR=127.0.0.1:50051`, `GO_PROVIDER_OBSERVATION_URL=http://127.0.0.1:18090`. These also work with loopback Kubernetes port-forwards. Neither test changes metadata to hide a failing protocol.
 
-By default, `RUN_DUBBO_GO_E2E=1` verifies Dubbo string/integer/nested-integer/no-argument/array echo, inbound attachments, and signature rejection with an unchanged Provider count in both layers. Because released `dubbo-go v3.3.0` does not implement the Triple `$invoke` generic handler, the `tri` subtest is explicitly skipped unless `RUN_DUBBO_GO_E2E_TRIPLE=1` is set to probe it. Likewise, the `timeout` subtest (`delay(1000)` with `timeoutMs=100`) is explicitly skipped until per-request Dubbo timeout propagation lands (tracked in `#1654` / `#1655`; set `RUN_DUBBO_GO_E2E_TIMEOUT=1` to run the strict assertion). Large-integer overflow, nested-integer overflow, and fine-grained business exception classification remain marked with TODO placeholders in the tests.
+By default, `RUN_DUBBO_GO_E2E=1` verifies Dubbo string/integer/nested-integer/no-argument/array echo, inbound attachments, and signature rejection with an unchanged Provider count in both layers. Because released `dubbo-go v3.3.0` does not implement the Triple `$invoke` generic handler, the `tri` subtest is explicitly skipped unless `RUN_DUBBO_GO_E2E_TRIPLE=1` is set to probe it. Likewise, the `timeout` subtest (`delay(1000)` with `timeoutMs=100`) is opt-in via `RUN_DUBBO_GO_E2E_TIMEOUT=1` (per-request Dubbo timeout propagation was fixed in `#1654` / `#1655`). Large-integer overflow, nested-integer overflow, and fine-grained business exception classification remain marked with TODO placeholders in the tests.
 
 PowerShell:
 
@@ -39,7 +39,7 @@ export RUN_DUBBO_GO_L3=1
 export ADMIN_URL=http://127.0.0.1:8888
 export ZOOKEEPER_ADDR=127.0.0.1:2181
 export MESH=generic-go
-export ADMIN_USER=<runtime-user>
+export ADMIN_USER='<runtime-user>'
 read -rsp 'Admin password: ' ADMIN_PASSWORD; echo; export ADMIN_PASSWORD
 SKIP_LOCAL_START=1 bash testdata/generic-invoke/run-discovery-e2e.sh
 unset ADMIN_PASSWORD
@@ -49,7 +49,7 @@ unset ADMIN_PASSWORD
 
 For local startup, set `RUN_DUBBO_GO_L3=1`, leave `SKIP_LOCAL_START` unset, and set `ADMIN_BIN` to the absolute path of your freshly built branch Admin binary. The runner starts isolated ZooKeeper, compiles/starts the independent Provider and starts the supplied Admin at port 8888, writes runtime configuration/logs only in a private system temporary directory, then stops only its own processes/container and removes that directory on exit. Go/Docker may require network access for initial dependencies/images. Keep custom `ZOOKEEPER_PORT` and `ZOOKEEPER_ADDR` consistent. `PYTHON` defaults to `python3` and can point to a Python 3 executable. When the script owns local startup, use default `ADMIN_URL` or a URL pointing to that same local port 8888.
 
-The verifier sends `POST /api/v1/auth/login` as form fields `user` and `password`, retains the session cookie only in memory, polls real provider instances and method signatures for up to 90 seconds (retrying transient HTTP/API errors while discovery warms up), fetches method detail and invokes the API. Matching L2, the `delay(1000)` / `timeoutMs=100` check is skipped by default unless `RUN_DUBBO_GO_E2E_TIMEOUT=1` is set; when enabled, it also checks `GO_PROVIDER_OBSERVATION_URL/count` (default `http://127.0.0.1:18090/count`) to ensure the timed-out call reached the Provider. No cookie, token, config or logs are written to the repository. Normal API failures exit nonzero. Negative cases deliberately return exit 42 only for the exact expected API error; the driver rejects any other exit code.
+The verifier sends `POST /api/v1/auth/login` as form fields `user` and `password`, retains the session cookie only in memory, polls real provider instances and method signatures for up to 90 attempts (1s interval, retrying transient HTTP/API errors while discovery warms up), fetches method detail and invokes the API. Matching L2, the `delay(1000)` / `timeoutMs=100` check is skipped by default unless `RUN_DUBBO_GO_E2E_TIMEOUT=1` is set; when enabled, it also checks `GO_PROVIDER_OBSERVATION_URL/count` (default `http://127.0.0.1:18090/count`) to ensure the timed-out call reached the Provider. No cookie, token, config or logs are written to the repository. Normal API failures exit nonzero. Negative cases deliberately return exit 42 only for the exact expected API error; the driver rejects any other exit code.
 
 ## HTTP sequence
 

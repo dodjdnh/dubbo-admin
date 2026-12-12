@@ -136,20 +136,31 @@ func buildServiceInfo(svc any, interfaceName string) *common.ServiceInfo {
 		if m.Type.NumIn() < 2 {
 			continue
 		}
-		paramTypes := make([]reflect.Type, m.Type.NumIn()-2)
-		for j := 2; j < m.Type.NumIn(); j++ {
-			paramTypes[j-2] = m.Type.In(j)
-		}
-		typesCopy := paramTypes
 		methods = append(methods, common.MethodInfo{
 			Name: m.Name,
 			Type: constant.CallUnary,
 			ReqInitFunc: func() any {
-				params := make([]any, len(typesCopy))
-				for k, pt := range typesCopy {
-					params[k] = reflect.New(pt).Interface()
+				params := make([]any, m.Type.NumIn()-2)
+				for i := range params {
+					params[i] = reflect.New(m.Type.In(i + 2)).Interface()
 				}
 				return params
+			},
+			MethodFunc: func(ctx context.Context, args []any, handler any) (any, error) {
+				// Triple already dereferenced each request slot to its declared Go type.
+				in := []reflect.Value{reflect.ValueOf(handler), reflect.ValueOf(ctx)}
+				for idx, arg := range args {
+					if arg == nil {
+						in = append(in, reflect.Zero(m.Type.In(idx+2)))
+					} else {
+						in = append(in, reflect.ValueOf(arg))
+					}
+				}
+				out := m.Func.Call(in)
+				if !out[1].IsNil() {
+					return nil, out[1].Interface().(error)
+				}
+				return out[0].Interface(), nil
 			},
 		})
 	}
@@ -177,7 +188,10 @@ func main() {
 	}
 	echo := &EchoService{}
 	// Populate ServiceInfo.Methods via reflection so Triple registers all unary methods in dubbo-go v3.3.0.
-	if err = srv.Register(echo, buildServiceInfo(echo, "example.GoEchoService"), server.WithInterface("example.GoEchoService"), server.WithProtocolIDs([]string{"dubbo", "tri"})); err != nil {
+	if err = srv.Register(echo, buildServiceInfo(echo, "example.GoEchoService"),
+		server.WithInterface("example.GoEchoService"),
+		server.WithProtocolIDs([]string{"dubbo", "tri"}),
+		server.WithSerialization(constant.Hessian2Serialization)); err != nil {
 		log.Fatal(err)
 	}
 	mux := http.NewServeMux()
